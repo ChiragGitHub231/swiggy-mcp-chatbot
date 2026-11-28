@@ -41,6 +41,29 @@ export function ChatWindow({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [userLocation, setUserLocation] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+
+  // Request user coordinates once on mount to enable nearest delivery address selection
+  useEffect(() => {
+    if (typeof window !== "undefined" && "geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setUserLocation({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+          });
+        },
+        (err) => {
+          // Geolocation optional / fallback to primary address
+          console.debug("Geolocation unavailable or denied:", err.message);
+        },
+        { enableHighAccuracy: false, timeout: 6000, maximumAge: 600000 }
+      );
+    }
+  }, []);
 
   const handleScroll = () => {
     if (!scrollContainerRef.current) return;
@@ -85,7 +108,8 @@ export function ChatWindow({
         },
         body: JSON.stringify({
           message: query,
-          history: newMessages,
+          history: messages,
+          location: userLocation,
         }),
       });
 
@@ -113,6 +137,17 @@ export function ChatWindow({
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const lastAssistantIndex = messages
+    .map((m) => m.role)
+    .lastIndexOf("assistant");
+
+  const handleRepeatLastQuery = () => {
+    const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
+    if (lastUserMsg && !isLoading) {
+      handleSendMessage(lastUserMsg.content);
     }
   };
 
@@ -199,8 +234,15 @@ export function ChatWindow({
         ) : (
           /* Messages Stream View */
           <div className="max-w-5xl mx-auto w-full space-y-4">
-            {messages.map((msg) => (
-              <ChatMessage key={msg.id} message={msg} />
+            {messages.map((msg, idx) => (
+              <ChatMessage
+                key={msg.id}
+                message={msg}
+                isLastBotResponse={!isLoading && idx === lastAssistantIndex}
+                onRepeat={handleRepeatLastQuery}
+                onSelectAction={handleSendMessage}
+                isLoading={isLoading}
+              />
             ))}
 
             {isLoading && (

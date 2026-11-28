@@ -17,9 +17,10 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { message, history } = body as {
+    const { message, history, location } = body as {
       message?: string;
       history?: AgentMessage[];
+      location?: { latitude: number; longitude: number };
     };
 
     if (!message || typeof message !== "string" || !message.trim()) {
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Process chat query with Swiggy MCP orchestration
-    const reply = await processAgentChat(message, history || [], accessToken);
+    const reply = await processAgentChat(message, history || [], accessToken, location);
 
     return NextResponse.json({ reply });
   } catch (error) {

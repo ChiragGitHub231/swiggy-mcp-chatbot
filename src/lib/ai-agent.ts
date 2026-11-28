@@ -1,5 +1,6 @@
 import { SwiggyOrder } from "./swiggy-mcp";
 import { planAndExecuteQuery } from "./planner";
+import type { RestaurantCardItem, RestaurantMenuData } from "./types";
 
 export interface AgentMessage {
   id: string;
@@ -7,6 +8,8 @@ export interface AgentMessage {
   content: string;
   timestamp: string;
   orderData?: SwiggyOrder;
+  restaurantsData?: RestaurantCardItem[];
+  menuData?: RestaurantMenuData;
 }
 
 /**
@@ -15,7 +18,8 @@ export interface AgentMessage {
 export async function processAgentChat(
   userQuery: string,
   history: AgentMessage[] = [],
-  accessToken: string = ""
+  accessToken: string = "",
+  userLocation?: { latitude: number; longitude: number }
 ): Promise<AgentMessage> {
   const id = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const timestamp = new Date().toLocaleTimeString([], {
@@ -24,16 +28,19 @@ export async function processAgentChat(
   });
 
   // Execute using LangChain Planner -> Executor -> Formatter pipeline
-  const responseContent = await planAndExecuteQuery(
+  const planResult = await planAndExecuteQuery(
     userQuery,
     history.map((h) => ({ role: h.role, content: h.content })),
-    accessToken
+    accessToken,
+    userLocation
   );
 
   return {
     id,
     role: "assistant",
-    content: responseContent,
+    content: planResult.content,
     timestamp,
+    ...(planResult.restaurantsData ? { restaurantsData: planResult.restaurantsData } : {}),
+    ...(planResult.menuData ? { menuData: planResult.menuData } : {}),
   };
 }

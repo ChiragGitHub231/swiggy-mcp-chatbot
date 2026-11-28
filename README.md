@@ -9,8 +9,8 @@ An AI-powered conversational food assistant for Swiggy built with **Next.js 16 (
 - **Autonomous Agent Architecture (Planner ➔ Executor ➔ Formatter)**:
   - **Planner (`planner.ts`)**: Uses ChatGroq (`@langchain/groq`) to analyze user intent, reason over context, and plan tool calls with Zod schema validation.
   - **Smart Address Cache & Semantic Matching (`address-cache.ts`)**: Caches user addresses in-session and semantically matches location labels (e.g., "Home", "Work", "Office", or defaults) to avoid redundant MCP queries.
-  - **Executor (`executor.ts`)**: Securely executes Swiggy MCP JSON-RPC 2.0 endpoints using the user's OAuth access token.
-  - **Formatter (`formatter.ts`)**: LLM-driven response formatter that converts raw tool outputs into structured, appetizing Markdown with tables, emojis, ratings, and delivery times.
+  - **Executor (`executor.ts`)**: Securely executes Swiggy MCP JSON-RPC 2.0 endpoints using the user's OAuth access token, cleans conversational query prefixes, strips `(Ad)` tags, ranks/filters restaurants by query relevance, and caps menu responses to at most 5 items at a time.
+  - **Formatter (`formatter.ts`)**: LLM-driven response formatter that converts raw tool outputs into concise, query-aware Markdown with ratings, delivery times, and fallback handling for unavailable menu items.
 - **OAuth 2.1 with PKCE**: Secure authentication flow with Swiggy MCP authorization servers using cryptographically generated `code_verifier`, SHA-256 `code_challenge`, and CSRF `state`.
 - **Seamless Popup Dialog**: Authentication opens in a centered popup window (`window.open`), keeping user context intact on the main screen, then auto-closes and redirects to `/chat` upon completion.
 - **Dynamic User Profile & Contact Resolution**:
@@ -22,6 +22,10 @@ An AI-powered conversational food assistant for Swiggy built with **Next.js 16 (
   - **Minimalist Typing Indicator**: Clean, border-less bubble with bouncing orange loading dots.
   - **Progressive Blur & Under-Scroll Gradient**: Sleek frosted backdrop blur over chats scrolling under the floating input.
   - **Floating Scroll-To-Bottom Button**: Appears when scrolled up, allowing quick navigation to the latest messages.
+  - **Unified Single-Bubble Cards (`ChatMessage.tsx`)**: Bot text and interactive cards render together inside a single message bubble, with horizontal scrolling for multi-card results.
+  - **Restaurant Cards (`RestaurantListCard.tsx`)**: Displays banner images, rating badges, cuisines, delivery time, cost for two, locality, and a one-click **View Menu** action button.
+  - **Menu Cards (`RestaurantMenuCard.tsx`)**: Displays restaurant header details and up to 5 categorized menu items at a time (with veg/non-veg indicators, bestseller badges, prices, descriptions, and thumbnails), hiding empty (`0`-item) categories with a clear unavailability message.
+  - **Smart "Ask again" Control**: Appears on the latest bot response and automatically hides while a new question is being processed.
   - **Rich Markdown (`ChatMessage.tsx`)**: Full GFM markdown support via `react-markdown` and `remark-gfm` with styled tables, badges, headers, and order cards.
 - **Silent Auto Token Refresh**:
   - Automatically detects expired access tokens and refreshes them using the `refresh_token`.
@@ -101,12 +105,15 @@ swiggy-mcp-chatbot/
 │   │   ├── LoginButton.tsx               # Centered popup sign-in button with optional phone prefill
 │   │   ├── ChatWindow.tsx                # Main full-width chat UI with floating controls & loading dots
 │   │   ├── ChatEmptyState.tsx            # Animated greeting & cycling question suggestions
-│   │   ├── ChatMessage.tsx               # Markdown renderer (tables, cards, badges) & avatars
+│   │   ├── ChatMessage.tsx               # Unified message bubble (Markdown + embedded cards) & actions
 │   │   ├── ChatInput.tsx                 # Full-width message input with Enter-to-send
+│   │   ├── RestaurantListCard.tsx        # Horizontally scrollable restaurant cards with View Menu action
+│   │   ├── RestaurantMenuCard.tsx        # Categorized menu card UI (capped at 5 items, hides 0-item lists)
 │   │   └── OrderStatusCard.tsx           # Swiggy live delivery tracking card
 │   │
 │   └── lib/
 │       ├── ai-agent.ts                   # Agent entry point delegating to planner
+│       ├── types.ts                      # Shared TypeScript interfaces for restaurant & menu cards
 │       ├── planner.ts                    # LangChain Planner orchestrating multi-step MCP execution
 │       ├── registry.ts                   # Declarative Swiggy MCP tool catalog with Zod schemas
 │       ├── executor.ts                   # Direct MCP API caller & data cleaner
@@ -164,6 +171,7 @@ The assistant coordinates calls to the following tools:
 |---|---|---|
 | `get_addresses` | *None* | Fetches all saved delivery addresses for the logged-in user and extracts location labels. |
 | `search_restaurants` | `query`, `addressId` | Searches restaurants, dishes, and cuisines near a specific delivery address. |
+| `get_restaurant_menu` | `restaurantId`, `addressId`, `page`, `pageSize` | Fetches categorized menu items, prices, veg/non-veg indicators, and ratings for a restaurant. |
 | `get_active_orders` | *None* | Fetches active live orders currently placed by the user. |
 | `track_order` | `orderId` | Returns real-time delivery status, ETA, and delivery partner information. |
 | `get_order_history` | *None* | Retrieves past completed orders with item lists and totals. |
