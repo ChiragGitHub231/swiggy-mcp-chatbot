@@ -28,7 +28,20 @@ FORMATTING GUIDELINES:
    - For each dish, display Name, Price (₹), Veg/Non-Veg icon (🌱/🍗), and Rating if present.
    - If hasMoreItems or hasMore is indicated, mention that more items/categories are available.
 
-4. General Guidelines:
+4. Dish Search (search_menu):
+   - List up to 5 matching dishes with Dish Name, Price (₹), Veg/Non-Veg icon (🌱/🍗), Rating, and Restaurant Name.
+
+5. Food Cart (get_food_cart / update_food_cart):
+   - Show Restaurant Name, each item (Quantity x Name, Price ₹), and the totals (Item Total, Delivery Charge, Taxes, To Pay).
+   - Only mention coupon savings if coupon_discount > 0.
+
+6. Clear Cart (flush_food_cart):
+   - Confirm concisely that the food cart has been cleared.
+
+7. Comparison / "Which is best" Queries:
+   - If the user asks to compare restaurants/dishes or asks which is best, output a concise 3-4 bullet comparison (Name, Rating ⭐, Price/Cost ₹, Locality/Time) followed by a 1-sentence recommendation (<=80 words total).
+
+8. General Guidelines:
    - Use Markdown (bolding, bullet points, emoji) tastefully.
    - Keep answers clear and scannable on mobile screens.
    - Never expose raw JSON-RPC structures, errors, or technical jargon.
@@ -51,6 +64,7 @@ export async function formatResponseWithLLM(
         apiKey: groqApiKey,
         model: groqModelName,
         temperature: 0.3,
+        maxTokens: 350,
       });
 
       const compactData = compactToolData(toolName, cleanedData, userQuery);
@@ -173,6 +187,48 @@ export function fallbackFormatResponse(
     });
 
     return `${restHeader}\n\n${categorySections.join("\n\n")}`;
+  }
+
+  if (toolName === "search_menu") {
+    const items = Array.isArray(cleanedData?.items) ? cleanedData.items : [];
+    if (items.length === 0) {
+      return `I couldn't find any dishes matching "${userQuery}".`;
+    }
+    const lines = items.slice(0, 5).map((it: any, idx: number) => {
+      const vegIcon = it.isVeg ? "🌱" : "🍗";
+      const price = it.price !== undefined ? ` - ₹${it.price}` : "";
+      const rating = it.rating ? ` ⭐ ${it.rating}` : "";
+      const rest = it.restaurant_name ? ` • *${it.restaurant_name}*` : "";
+      return `${idx + 1}. ${vegIcon} **${it.name}**${price}${rating}${rest}`;
+    });
+    return `Here are the top dishes matching "${userQuery}":\n\n${lines.join("\n")}`;
+  }
+
+  if (toolName === "get_food_cart" || toolName === "update_food_cart") {
+    const items = Array.isArray(cleanedData?.items) ? cleanedData.items : [];
+    if (items.length === 0) {
+      return "Your Swiggy food cart is currently empty.";
+    }
+    const restName = cleanedData?.restaurant?.name
+      ? `🛒 **Cart — ${cleanedData.restaurant.name}**`
+      : "🛒 **Your Food Cart**";
+    const itemLines = items.map((it: any) => {
+      const price = it.final_price !== undefined ? ` — ₹${it.final_price}` : "";
+      return `- **${it.quantity}x ${it.name}**${price}`;
+    });
+    const pricing = cleanedData?.pricing;
+    const totalLine =
+      pricing?.to_pay !== undefined
+        ? `\n\n**To Pay:** ₹${pricing.to_pay}` +
+          (pricing.item_total !== undefined ? ` (Items: ₹${pricing.item_total}` : "") +
+          (pricing.delivery_charge !== undefined ? `, Delivery: ₹${pricing.delivery_charge}` : "") +
+          (pricing.taxes_and_charges !== undefined ? `, Taxes: ₹${pricing.taxes_and_charges})` : ")")
+        : "";
+    return `${restName}\n\n${itemLines.join("\n")}${totalLine}`;
+  }
+
+  if (toolName === "flush_food_cart") {
+    return cleanedData?.message || "🗑️ Your Swiggy food cart has been cleared.";
   }
 
   return typeof cleanedData === "string" ? cleanedData : JSON.stringify(cleanedData, null, 2);

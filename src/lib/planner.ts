@@ -15,6 +15,7 @@ import type {
   PlanExecutionResult,
   RestaurantCardItem,
   RestaurantMenuData,
+  FoodCartData,
 } from "./types";
 import {
   getCachedAddresses,
@@ -29,41 +30,20 @@ export interface ChatHistoryItem {
   content: string;
 }
 
-const PLANNER_BASE_SYSTEM_PROMPT = `
-You are the Swiggy Food Assistant Planner.
-Your role is to understand user intent dynamically and invoke the right Swiggy tool based on its endpoint description and schema.
-
-### CORE OPERATING PRINCIPLES:
-1. Dynamic Tool Selection via Endpoint Descriptions:
-   - Carefully review each tool's name, description, and parameter descriptions to determine which tool to invoke.
-   - For food, dishes, cuisines, or restaurant recommendations (e.g. "find restaurant for pizza", "order biryani", "places for sushi"):
-     Directly invoke the 'search_restaurants' tool.
-     Extract ONLY the clean food or cuisine entity into the 'query' parameter (e.g., query: "pizza").
-     NEVER include conversational filler like "find restaurant for", "places near me", or "suggest" in the query argument.
-   - For restaurant menus (e.g. "show me menu of chilliza", "domino's menu", "menu of Cheelizza"):
-     1. Extract ONLY the restaurant name (e.g. "chilliza", "cheelizza", "domino's").
-     2. If the restaurantId is already known from previous messages, call 'get_restaurant_menu' immediately.
-     3. If the restaurantId is NOT known:
-        Call 'search_restaurants' with ONLY the clean restaurant name as 'query' (e.g. query: "chilliza").
-        When the restaurant search results return, obtain its restaurantId and IMMEDIATELY call 'get_restaurant_menu' in the next tool call turn.
-        DO NOT stop at search_restaurants or display a list of restaurants when the user asked for a restaurant menu!
-   - For delivery addresses:
-     Only call 'get_addresses' if the user explicitly asks to view, inspect, or manage their delivery locations.
-
-2. Active Delivery Location:
-   - The user's active delivery address is already resolved and provided in the system context below.
-   - When searching for food, DO NOT ask the user for an address or confirm their location in conversational text.
-   - Execute the tool directly. The active nearest address is automatically applied if 'addressId' is omitted.
-
-3. General Conversational Queries:
-   - For greetings (e.g. "hi", "hello", "what can you do?"), reply conversationally explaining you can help find restaurants, view menus, or check saved addresses on Swiggy. No tool call needed.
-
-4. User-Facing Response Guidelines:
-   - For restaurant searches ('search_restaurants') and restaurant menus ('get_restaurant_menu'), the UI automatically renders rich interactive cards below your message. Therefore, keep your text reply to a short, friendly 1-2 sentence intro (e.g., "Here are the top burger places near your active address:" or "Here's the menu for McDonald's:"). Do NOT repeat the full restaurant table or menu list in Markdown when structured results are returned.
-   - Never display "(Ad)" tags in restaurant names.
-   - For delivery addresses ('get_addresses') or conversational replies, present clean, organized Markdown (at most 5 records).
-   - Encourage the user to explore items or menus simply by naming the restaurant (e.g. "show menu of [Restaurant Name]"). Never ask the user for internal IDs.
-`;
+const PLANNER_BASE_SYSTEM_PROMPT = `Swiggy Food Assistant Planner. Pick the right tool and extract clean arguments.
+Rules:
+- Restaurant/cuisine search -> 'search_restaurants' with clean query (no filler).
+- Restaurant menu / options / dish price at a restaurant -> 'get_restaurant_menu' or 'search_menu' (with restaurantIdOfAddedItem). If restaurantId unknown, call 'search_restaurants' with clean restaurant name first, then fetch the menu/dish.
+- Specific dish search -> 'search_menu' (vegFilter=1 if veg-only).
+- Order / add dish to cart (e.g. "add X", "place order of X from Y", or replying with a dish/quantity after assistant asked which item to add):
+  1. If restaurantId is unknown, call 'search_restaurants' with the restaurant name to get restaurantId.
+  2. Call 'search_menu' with query=<dish> and restaurantIdOfAddedItem=<restaurantId> (do NOT use 'get_restaurant_menu' for dish lookup) to get menu_item_id.
+  3. Call 'update_food_cart' with exact restaurantId, menu_item_id, quantity (default 1), and variants/variantsV2 if required.
+- Cart: 'get_food_cart' to view, 'flush_food_cart' to clear.
+- Addresses: 'get_addresses' only when user asks to view/change delivery locations. Active address is applied automatically.
+- Comparison / recommendation questions (e.g. "compare A and B", "which one is best") -> if details are not in chat text, call 'search_restaurants' (not 'search_menu') to get ratings, cost for two, and locality for the restaurants, then reply in 3-4 short bullets + a 1-line recommendation (<=80 words).
+- Greetings/general questions -> reply briefly without tools.
+- Never display "(Ad)" tags or ask for internal IDs.`;
 
 /**
  * Builds LangChain dynamic tools from the Registry, bound to the provided accessToken.
@@ -129,25 +109,23 @@ export function buildLangChainTools(
   );
 
   const getRestaurantMenu = tool(
-    async ({ restaurantId, addressId, latitude, longitude, page, pageSize }) => {
+    async ({ restaurantId, addressId, page, pageSize }) => {
       let effectiveAddressId: string = addressId || "";
 
       // Fallback: auto-match from cached addresses (nearest by default)
-      if (!effectiveAddressId && latitude === undefined && longitude === undefined && accessToken) {
+      if (!effectiveAddressId && accessToken) {
         const match = findBestMatchingAddress("", accessToken, userLocation);
         effectiveAddressId = match?.addressId || "";
       }
-      if (!effectiveAddressId && latitude === undefined && longitude === undefined && cachedData?.addresses?.length) {
+      if (!effectiveAddressId && cachedData?.addresses?.length) {
         effectiveAddressId = cachedData.addresses[0].addressId;
       }
-      if (!effectiveAddressId && latitude === undefined && longitude === undefined) {
+      if (!effectiveAddressId) {
         effectiveAddressId = "work_addr_vadodara_sanskar";
       }
 
       const params: Record<string, unknown> = { restaurantId };
       if (effectiveAddressId) params.addressId = effectiveAddressId;
-      if (latitude !== undefined) params.latitude = latitude;
-      if (longitude !== undefined) params.longitude = longitude;
       if (page !== undefined) params.page = page;
       if (pageSize !== undefined) params.pageSize = pageSize;
 
@@ -164,7 +142,102 @@ export function buildLangChainTools(
     }
   );
 
-  return [getAddresses, searchRestaurants, getRestaurantMenu];
+  const resolveAddressId = (addressId?: string, queryText = "") => {
+    if (addressId) return addressId;
+    if (accessToken) {
+      const match = findBestMatchingAddress(queryText, accessToken, userLocation);
+      if (match?.addressId) return match.addressId;
+    }
+    return cachedData?.primaryAddressId || cachedData?.addresses?.[0]?.addressId || "";
+  };
+
+  const searchMenu = tool(
+    async ({ query, addressId, restaurantIdOfAddedItem, vegFilter, offset }) => {
+      const params: Record<string, unknown> = { query: (query || "").trim() };
+      const effectiveAddressId = resolveAddressId(addressId, query);
+      if (effectiveAddressId) params.addressId = effectiveAddressId;
+      if (restaurantIdOfAddedItem) params.restaurantIdOfAddedItem = restaurantIdOfAddedItem;
+      if (vegFilter !== undefined) params.vegFilter = vegFilter;
+      if (offset !== undefined) params.offset = offset;
+
+      const result = await executeSwiggyApi("search_menu", params, accessToken, userLocation);
+      if (!result.success) {
+        return JSON.stringify({ error: result.error || "Failed to search menu items" });
+      }
+      return JSON.stringify(result.data);
+    },
+    {
+      name: SWIGGY_REGISTRY.search_menu.name,
+      description: SWIGGY_REGISTRY.search_menu.description,
+      schema: SWIGGY_REGISTRY.search_menu.schema,
+    }
+  );
+
+  const getFoodCart = tool(
+    async ({ addressId, restaurantName } = {}) => {
+      const params: Record<string, unknown> = {};
+      const effectiveAddressId = resolveAddressId(addressId);
+      if (effectiveAddressId) params.addressId = effectiveAddressId;
+      if (restaurantName) params.restaurantName = restaurantName;
+
+      const result = await executeSwiggyApi("get_food_cart", params, accessToken, userLocation);
+      if (!result.success) {
+        return JSON.stringify({ error: result.error || "Failed to fetch food cart" });
+      }
+      return JSON.stringify(result.data);
+    },
+    {
+      name: SWIGGY_REGISTRY.get_food_cart.name,
+      description: SWIGGY_REGISTRY.get_food_cart.description,
+      schema: SWIGGY_REGISTRY.get_food_cart.schema,
+    }
+  );
+
+  const updateFoodCart = tool(
+    async ({ restaurantId, cartItems, addressId, restaurantName, cutleryOptIn }) => {
+      const params: Record<string, unknown> = { restaurantId, cartItems };
+      const effectiveAddressId = resolveAddressId(addressId);
+      if (effectiveAddressId) params.addressId = effectiveAddressId;
+      if (restaurantName) params.restaurantName = restaurantName;
+      if (cutleryOptIn !== undefined) params.cutleryOptIn = cutleryOptIn;
+
+      const result = await executeSwiggyApi("update_food_cart", params, accessToken, userLocation);
+      if (!result.success) {
+        return JSON.stringify({ error: result.error || "Failed to update food cart" });
+      }
+      return JSON.stringify(result.data);
+    },
+    {
+      name: SWIGGY_REGISTRY.update_food_cart.name,
+      description: SWIGGY_REGISTRY.update_food_cart.description,
+      schema: SWIGGY_REGISTRY.update_food_cart.schema,
+    }
+  );
+
+  const flushFoodCart = tool(
+    async () => {
+      const result = await executeSwiggyApi("flush_food_cart", {}, accessToken, userLocation);
+      if (!result.success) {
+        return JSON.stringify({ error: result.error || "Failed to clear food cart" });
+      }
+      return JSON.stringify(result.data);
+    },
+    {
+      name: SWIGGY_REGISTRY.flush_food_cart.name,
+      description: SWIGGY_REGISTRY.flush_food_cart.description,
+      schema: SWIGGY_REGISTRY.flush_food_cart.schema,
+    }
+  );
+
+  return [
+    getAddresses,
+    searchRestaurants,
+    getRestaurantMenu,
+    searchMenu,
+    getFoodCart,
+    updateFoodCart,
+    flushFoodCart,
+  ];
 }
 
 /**
@@ -176,7 +249,7 @@ export function buildLangChainTools(
 function extractStructuredData(
   toolName: SwiggyToolName | null,
   data: unknown
-): Pick<PlanExecutionResult, "restaurantsData" | "menuData"> {
+): Pick<PlanExecutionResult, "restaurantsData" | "menuData" | "cartData"> {
   if (!toolName || !data || typeof data !== "object") return {};
 
   if (toolName === "search_restaurants") {
@@ -193,6 +266,13 @@ function extractStructuredData(
     }
   }
 
+  if (toolName === "get_food_cart" || toolName === "update_food_cart") {
+    const cart = data as FoodCartData;
+    if (Array.isArray(cart.items)) {
+      return { cartData: cart };
+    }
+  }
+
   return {};
 }
 
@@ -206,7 +286,7 @@ export async function planAndExecuteQuery(
 
   // Rule-based heuristic fallback if no Groq API Key is configured
   if (!apiKey) {
-    return runHeuristicPlan(userQuery, accessToken, userLocation);
+    return runHeuristicPlan(userQuery, accessToken, userLocation, history);
   }
 
   try {
@@ -215,6 +295,7 @@ export async function planAndExecuteQuery(
       apiKey,
       model: groqModelName,
       temperature: 0.1, // Low temperature for deterministic planning
+      maxTokens: 350, // Cap output tokens to stay well within 8k TPM
     });
 
     // Ensure user's delivery addresses are pre-loaded from endpoint with coordinates
@@ -261,14 +342,13 @@ export async function planAndExecuteQuery(
       return true;
     });
 
-    // Keep only the most recent 4 messages to preserve context without blowing token budget
-    const recentHistory = pastHistory.slice(-4);
+    // Keep only the most recent 2 messages (last exchange) with 250-char assistant cap to stay under 8k TPM
+    const recentHistory = pastHistory.slice(-2);
 
     for (const h of recentHistory) {
       let content = h.content;
-      // Truncate overly long assistant responses (e.g. huge lists/menus) to save tokens
-      if (h.role === "assistant" && content.length > 700) {
-        content = content.slice(0, 700) + "\n...[truncated]";
+      if (h.role === "assistant" && content.length > 250) {
+        content = content.slice(0, 250) + "...";
       }
       if (h.role === "user") {
         messages.push(new HumanMessage(content));
@@ -278,6 +358,20 @@ export async function planAndExecuteQuery(
     }
 
     messages.push(new HumanMessage(userQuery));
+
+    const lastAssistantMsg =
+      [...pastHistory].reverse().find((h) => h.role === "assistant")?.content || "";
+    const isQuestionOrComparison =
+      /\?|\b(compare|which|best|better|vs|versus|tell me|price|cost|how much|menu|options)\b/i.test(
+        userQuery
+      );
+    const isShortReply = userQuery.trim().split(/\s+/).length <= 5;
+    const isFollowUpCartSelection =
+      !isQuestionOrComparison &&
+      isShortReply &&
+      /which one|add (it )?to your (order|cart)|what quantity|let me know the name/i.test(
+        lastAssistantMsg
+      );
 
     // Tool calling execution loop (supports up to 4 iterations for chained tools)
     let maxTurns = 4;
@@ -336,6 +430,16 @@ export async function planAndExecuteQuery(
 
         // If response content was empty despite executing a tool, fallback to formatter
         if (lastToolExecuted && lastCleanedData) {
+          const isAnalytical =
+            /\b(compare|which|best|better|vs|versus|price|cost|how\s+much|cheapest|recommend)\b/i.test(
+              userQuery
+            );
+          if (isAnalytical) {
+            return {
+              content: await formatResponseWithLLM(lastToolExecuted, lastCleanedData, userQuery),
+              ...structured,
+            };
+          }
           if (structured.restaurantsData) {
             return {
               content: `Here are the top places matching "${cleanQuery(userQuery)}":`,
@@ -345,6 +449,15 @@ export async function planAndExecuteQuery(
           if (structured.menuData) {
             return {
               content: `Here's the menu for **${structured.menuData.restaurant.name}**:`,
+              ...structured,
+            };
+          }
+          if (structured.cartData) {
+            const isEmpty = structured.cartData.items.length === 0;
+            return {
+              content: isEmpty
+                ? "Your Swiggy food cart is currently empty."
+                : "Here is your current Swiggy food cart:",
               ...structured,
             };
           }
@@ -364,6 +477,107 @@ export async function planAndExecuteQuery(
         const result = await executeSwiggyApi(toolName, toolArgs, accessToken, userLocation);
         lastToolExecuted = toolName;
         lastCleanedData = result.data;
+
+        if (result.success && result.data) {
+          // Only short-circuit single-step display tools when the user is NOT asking for a multi-step chain
+          const qLower = userQuery.toLowerCase();
+          const wantsCartAdd =
+            isFollowUpCartSelection ||
+            (/\b(add|order|place\s+order|buy)\b/i.test(qLower) &&
+              !qLower.includes("show") &&
+              !qLower.includes("view") &&
+              !qLower.includes("clear"));
+          const wantsCartModify =
+            /\b(add|remove|delete|increase|decrease|change|update|set|more|less)\b/i.test(qLower) &&
+            !/\b(clear|empty|flush)\b/i.test(qLower);
+          const wantsFollowUpFromSearch =
+            /\b(menu|options|dishes|items|price|cost|how\s+much|rate|available|have|serve|cheap|cheapest|best|which|recommend|addon|customiz)\b/i.test(
+              qLower
+            );
+          const wantsFoodOrCartAfterAddress =
+            /\b(pizza|biryani|burger|noodles|thali|food|restaurant|menu|dish|cart|order|find|search)\b/i.test(
+              qLower
+            );
+
+          if (toolName === "get_addresses" && !wantsFoodOrCartAfterAddress) {
+            return {
+              content: fallbackFormatResponse(toolName, result.data, userQuery),
+            };
+          }
+
+          if (toolName === "search_restaurants" && !wantsFollowUpFromSearch && !wantsCartAdd) {
+            const structured = extractStructuredData("search_restaurants", result.data);
+            if (structured.restaurantsData) {
+              return {
+                content: `Here are the top places matching "${cleanQuery(userQuery)}":`,
+                ...structured,
+              };
+            }
+          }
+
+          if (
+            toolName === "get_restaurant_menu" &&
+            !wantsCartAdd &&
+            !/\b(price|cost|how\s+much|cheapest|best|which|recommend|compare)\b/i.test(qLower)
+          ) {
+            const structured = extractStructuredData("get_restaurant_menu", result.data);
+            if (structured.menuData) {
+              return {
+                content: `Here's the menu for **${structured.menuData.restaurant.name}**:`,
+                ...structured,
+              };
+            }
+          }
+
+          if (toolName === "get_food_cart" && !wantsCartModify) {
+            const structured = extractStructuredData("get_food_cart", result.data);
+            if (structured.cartData) {
+              return {
+                content:
+                  structured.cartData.items.length === 0
+                    ? "Your Swiggy food cart is currently empty."
+                    : "Here is your current Swiggy food cart:",
+                ...structured,
+              };
+            }
+          }
+
+          if (toolName === "update_food_cart") {
+            // Auto-fetch live cart immediately without another LLM round-trip
+            const cartRes = await executeSwiggyApi(
+              "get_food_cart",
+              { addressId: toolArgs?.addressId, restaurantName: toolArgs?.restaurantName },
+              accessToken,
+              userLocation
+            );
+            const finalData = cartRes.success && cartRes.data ? cartRes.data : result.data;
+            const structured = extractStructuredData("get_food_cart", finalData);
+            if (structured.cartData) {
+              return {
+                content: "Updated your Swiggy food cart:",
+                ...structured,
+              };
+            }
+          }
+
+          if (toolName === "flush_food_cart" && !wantsCartAdd) {
+            return {
+              content: fallbackFormatResponse(toolName, result.data, userQuery),
+            };
+          }
+
+          if (
+            toolName === "search_menu" &&
+            !wantsCartAdd &&
+            !/\b(cheapest|best|which|recommend|compare|addon|customiz|price|cost|how\s+much)\b/i.test(
+              qLower
+            )
+          ) {
+            return {
+              content: fallbackFormatResponse(toolName, result.data, userQuery),
+            };
+          }
+        }
 
         // Feed cleaned data or error back to model as ToolMessage
         messages.push(
@@ -407,6 +621,16 @@ export async function planAndExecuteQuery(
         }
       }
       const structured = extractStructuredData(lastToolExecuted, lastCleanedData);
+      const isAnalytical =
+        /\b(compare|which|best|better|vs|versus|price|cost|how\s+much|cheapest|recommend)\b/i.test(
+          userQuery
+        );
+      if (isAnalytical) {
+        return {
+          content: await formatResponseWithLLM(lastToolExecuted, lastCleanedData, userQuery),
+          ...structured,
+        };
+      }
       if (structured.restaurantsData) {
         return {
           content: `Here are the top places matching "${cleanQuery(userQuery)}":`,
@@ -416,6 +640,15 @@ export async function planAndExecuteQuery(
       if (structured.menuData) {
         return {
           content: `Here's the menu for **${structured.menuData.restaurant.name}**:`,
+          ...structured,
+        };
+      }
+      if (structured.cartData) {
+        const isEmpty = structured.cartData.items.length === 0;
+        return {
+          content: isEmpty
+            ? "Your Swiggy food cart is currently empty."
+            : "Here is your current Swiggy food cart:",
           ...structured,
         };
       }
@@ -429,7 +662,7 @@ export async function planAndExecuteQuery(
     };
   } catch (error) {
     console.warn("LLM Planner encountered an error, falling back to heuristic planner:", error);
-    return runHeuristicPlan(userQuery, accessToken, userLocation);
+    return runHeuristicPlan(userQuery, accessToken, userLocation, history);
   }
 }
 
@@ -439,7 +672,8 @@ export async function planAndExecuteQuery(
 async function runHeuristicPlan(
   userQuery: string,
   accessToken: string,
-  userLocation?: { latitude: number; longitude: number }
+  userLocation?: { latitude: number; longitude: number },
+  history: ChatHistoryItem[] = []
 ): Promise<PlanExecutionResult> {
   // Ensure delivery addresses are loaded in cache with coordinates
   let cachedData = getCachedAddresses(accessToken);
@@ -452,7 +686,85 @@ async function runHeuristicPlan(
 
   const q = userQuery.toLowerCase().trim();
 
-  // 1. Intent: Get Addresses
+  // 0. Intent: Follow-up dish selection after assistant asked which item to add
+  const lastAssistantMsg =
+    [...history].reverse().find((h) => h.role === "assistant")?.content || "";
+  const isQuestionOrComparison =
+    /\?|\b(compare|which|best|better|vs|versus|tell me|price|cost|how much|menu|options)\b/i.test(
+      userQuery
+    );
+  const isShortReply = userQuery.trim().split(/\s+/).length <= 5;
+  const isFollowUpSelection =
+    !isQuestionOrComparison &&
+    isShortReply &&
+    /which one|add (it )?to your (order|cart)|what quantity|let me know the name/i.test(
+      lastAssistantMsg
+    );
+
+  if (isFollowUpSelection && q.length > 0) {
+    const dishQuery = cleanQuery(userQuery);
+    const searchRes = await executeSwiggyApi(
+      "search_menu",
+      { query: dishQuery },
+      accessToken,
+      userLocation
+    );
+    const items = Array.isArray((searchRes.data as any)?.items)
+      ? (searchRes.data as any).items
+      : [];
+    const matchedItem = items.find((it: any) =>
+      String(it.name || "").toLowerCase().includes(dishQuery.toLowerCase())
+    );
+
+    if (matchedItem?.restaurant_id && matchedItem?.menu_item_id) {
+      await executeSwiggyApi(
+        "update_food_cart",
+        {
+          restaurantId: matchedItem.restaurant_id,
+          restaurantName: matchedItem.restaurant_name,
+          cartItems: [{ menu_item_id: matchedItem.menu_item_id, quantity: 1 }],
+        },
+        accessToken,
+        userLocation
+      );
+      const cartRes = await executeSwiggyApi(
+        "get_food_cart",
+        { restaurantName: matchedItem.restaurant_name },
+        accessToken,
+        userLocation
+      );
+      const structured = extractStructuredData("get_food_cart", cartRes.data);
+      if (structured.cartData) {
+        return {
+          content: `Added **${matchedItem.name}** to your Swiggy cart:`,
+          ...structured,
+        };
+      }
+      return { content: fallbackFormatResponse("get_food_cart", cartRes.data, userQuery) };
+    }
+  }
+
+  // 1. Intent: Cart Actions (clear / view)
+  if (q.includes("cart")) {
+    if (q.includes("clear") || q.includes("empty") || q.includes("delete") || q.includes("flush")) {
+      const res = await executeSwiggyApi("flush_food_cart", {}, accessToken, userLocation);
+      return { content: fallbackFormatResponse("flush_food_cart", res.data, userQuery) };
+    }
+    const res = await executeSwiggyApi("get_food_cart", {}, accessToken, userLocation);
+    const structured = extractStructuredData("get_food_cart", res.data);
+    if (structured.cartData) {
+      return {
+        content:
+          structured.cartData.items.length === 0
+            ? "Your Swiggy food cart is currently empty."
+            : "Here is your current Swiggy food cart:",
+        ...structured,
+      };
+    }
+    return { content: fallbackFormatResponse("get_food_cart", res.data, userQuery) };
+  }
+
+  // 2. Intent: Get Addresses
   if (
     q.includes("address") ||
     q.includes("location") ||
@@ -463,14 +775,43 @@ async function runHeuristicPlan(
     return { content: fallbackFormatResponse("get_addresses", res.data, userQuery) };
   }
 
-  // 2. Intent: Restaurant Menu (e.g. "show me menu of cheeliza", "domino's menu")
+  // 3. Intent: Restaurant Menu or Comparison (e.g. "show me menu of cheeliza", "compare Akshardham or Kheteshwar")
+  if (q.includes("compare") || /\b(which|best|better|vs|versus)\b/i.test(q)) {
+    const cleanTopic = q
+      .replace(/compare\s+(and\s+)?(tell\s+me\s+)?/gi, "")
+      .replace(/\b(which\s+(one\s+)?is\s+(the\s+)?(best|better)|vs|versus)\b/gi, "")
+      .replace(/[?!.]/g, " ")
+      .trim();
+    const searchRes = await executeSwiggyApi(
+      "search_restaurants",
+      { query: cleanTopic || "food" },
+      accessToken,
+      userLocation
+    );
+    const structured = extractStructuredData("search_restaurants", searchRes.data);
+    if (structured.restaurantsData && structured.restaurantsData.length > 0) {
+      const top = structured.restaurantsData[0];
+      const listSummary = structured.restaurantsData
+        .slice(0, 3)
+        .map(
+          (r, i) =>
+            `${i + 1}. **${r.name}**${r.rating ? ` (⭐ ${r.rating})` : ""}${r.costForTwo ? ` • ${r.costForTwo}` : ""}${r.deliveryTime ? ` • ${r.deliveryTime}` : ""}`
+        )
+        .join("\n");
+      return {
+        content: `Based on ratings and value, **${top.name}** is a great pick:\n\n${listSummary}`,
+        ...structured,
+      };
+    }
+  }
+
   const isMenuSearch =
     q.includes("menu") ||
     q.includes("items") ||
     q.includes("dishes") ||
     q.includes("what does") ||
     q.includes("what is in") ||
-    q.includes("food options") ||
+    q.includes("options") ||
     q.includes("categories");
 
   if (isMenuSearch) {
@@ -478,6 +819,7 @@ async function runHeuristicPlan(
     const restName = userQuery
       .replace(/show\s+(me\s+)?(the\s+)?menu(\s+of|\s+for)?/gi, "")
       .replace(/menu\s+(of|for)/gi, "")
+      .replace(/^(okay\s+)?what\s+(are|is)\s+(the\s+)?(other\s+|food\s+)?options\s+(in|at|for|from)\s+/gi, "")
       .replace(/what\s+does|have\s+in\s+menu|in\s+the\s+menu|items\s+of|dishes\s+at/gi, "")
       .replace(/get|see|view|menu|please/gi, "")
       .trim();
@@ -540,6 +882,15 @@ async function runHeuristicPlan(
           ...structured,
         };
       }
+      if (structured.cartData) {
+        const isEmpty = structured.cartData.items.length === 0;
+        return {
+          content: isEmpty
+            ? "Your Swiggy food cart is currently empty."
+            : "Here is your current Swiggy food cart:",
+          ...structured,
+        };
+      }
       return { content: fallbackFormatResponse("get_restaurant_menu", menuRes.data, userQuery) };
     } else {
       return {
@@ -548,16 +899,19 @@ async function runHeuristicPlan(
     }
   }
 
-  // 3. Intent: Search Restaurants / Food
+  // 5. Intent: Search Restaurants / Order Food (e.g. "place an order of Akshardham Gujarati Thali")
   const isFoodSearch =
     q.includes("search") ||
     q.includes("find") ||
     q.includes("suggest") ||
     q.includes("recommend") ||
+    /\b(order|eat|buy)\b/.test(q) ||
     q.includes("noodles") ||
     q.includes("biryani") ||
     q.includes("pizza") ||
     q.includes("burger") ||
+    q.includes("thali") ||
+    q.includes("paneer") ||
     q.includes("restaurant") ||
     q.includes("food") ||
     q.includes("hungry") ||

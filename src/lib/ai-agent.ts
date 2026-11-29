@@ -1,6 +1,6 @@
 import { SwiggyOrder } from "./swiggy-mcp";
 import { planAndExecuteQuery } from "./planner";
-import type { RestaurantCardItem, RestaurantMenuData } from "./types";
+import type { RestaurantCardItem, RestaurantMenuData, FoodCartData } from "./types";
 
 export interface AgentMessage {
   id: string;
@@ -10,6 +10,7 @@ export interface AgentMessage {
   orderData?: SwiggyOrder;
   restaurantsData?: RestaurantCardItem[];
   menuData?: RestaurantMenuData;
+  cartData?: FoodCartData;
 }
 
 /**
@@ -42,5 +43,6 @@ export async function processAgentChat(
     timestamp,
     ...(planResult.restaurantsData ? { restaurantsData: planResult.restaurantsData } : {}),
     ...(planResult.menuData ? { menuData: planResult.menuData } : {}),
+    ...(planResult.cartData ? { cartData: planResult.cartData } : {}),
   };
 }

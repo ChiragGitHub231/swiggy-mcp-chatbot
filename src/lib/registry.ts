@@ -15,75 +15,32 @@ export interface SwiggyApiToolConfig<TSchema extends z.ZodTypeAny = z.ZodTypeAny
 export const SWIGGY_REGISTRY = {
   get_addresses: {
     name: "get_addresses",
-    description:
-      "Fetches the registered delivery addresses for the logged-in user. Use this tool ONLY when the user explicitly asks to view, check, list, or manage their delivery locations (e.g., 'What are my addresses?', 'Where can I deliver?'). Do NOT invoke this tool for food or restaurant searches, because the user's active delivery address is already provided in the system context.",
+    description: "List saved delivery addresses. Use only when user asks to view/change addresses.",
     schema: z.object({
-      page: z
-        .number()
-        .optional()
-        .describe("Page number for address pagination (default: 1)"),
-      pageSize: z
-        .number()
-        .optional()
-        .describe("Number of addresses per page (default: 5)"),
+      page: z.number().optional().describe("Page (default 1)"),
+      pageSize: z.number().optional().describe("Page size (default 5)"),
     }),
     fieldsToRemove: ["_meta", "content", "phoneNumber", "resolution", "jsonrpc"],
   },
 
   search_restaurants: {
     name: "search_restaurants",
-    description:
-      "Searches restaurants, food items, cuisines, and dishes on Swiggy. Invoke this tool whenever the user wants to find, order, recommend, or explore food (e.g., pizza, biryani, burgers, Chinese, desserts) or discover places to eat. The user's active delivery location is automatically applied, so you do NOT need to ask the user for an address before searching.",
+    description: "Search restaurants or cuisines. Pass clean food/restaurant name in query.",
     schema: z.object({
-      query: z
-        .string()
-        .describe(
-          "The clean food item, dish, cuisine, or restaurant name extracted from the user's request (e.g. 'pizza', 'biryani', 'Cheelizza', 'Domino\\'s'). If the user is asking for a restaurant menu (e.g. 'show me menu of chilliza'), extract ONLY the restaurant name (e.g. 'chilliza'). Never include conversational phrases like 'show me menu of', 'menu of', 'find restaurant for', 'places near me', 'suggest me', or 'order'."
-        ),
-      addressId: z
-        .string()
-        .optional()
-        .describe(
-          "Optional Swiggy address ID. Leave blank to automatically deliver to the active nearest address in the session context, unless the user explicitly requested a different saved address (e.g. 'at home' or 'to office')."
-        ),
+      query: z.string().describe("Clean food, cuisine, or restaurant name (no filler)."),
+      addressId: z.string().optional().describe("Optional address ID."),
     }),
     fieldsToRemove: ["_meta", "content", "nextOffset", "jsonrpc"],
   },
 
   get_restaurant_menu: {
     name: "get_restaurant_menu",
-    description:
-      "Fetches the detailed categorized menu, food items, prices, veg/non-veg indicators, and ratings for a specific restaurant. Use this when the user asks for a restaurant's menu, food options, or what a restaurant serves (e.g. 'show me menu of Cheelizza', 'Domino's menu', 'menu of chilliza'). If the restaurantId is not known, first invoke 'search_restaurants' with the clean restaurant name to retrieve its restaurantId, then immediately invoke this tool with that restaurantId.",
+    description: "Get menu for a restaurantId. If unknown, call search_restaurants first.",
     schema: z.object({
-      restaurantId: z
-        .string()
-        .describe("The unique restaurant ID to fetch the menu for (obtained from search_restaurants or context)"),
-      addressId: z
-        .string()
-        .optional()
-        .describe(
-          "Optional delivery address ID. If omitted, the active nearest address is used automatically."
-        ),
-      latitude: z
-        .number()
-        .optional()
-        .describe(
-          "Optional user latitude coordinate for delivery location verification."
-        ),
-      longitude: z
-        .number()
-        .optional()
-        .describe(
-          "Optional user longitude coordinate for delivery location verification."
-        ),
-      page: z
-        .number()
-        .optional()
-        .describe("Page number for pagination (default: 1)"),
-      pageSize: z
-        .number()
-        .optional()
-        .describe("Number of categories per page (default: 5, max: 5)"),
+      restaurantId: z.string().describe("Restaurant ID"),
+      addressId: z.string().optional().describe("Optional address ID"),
+      page: z.number().optional().describe("Page (default 1)"),
+      pageSize: z.number().optional().describe("Categories per page (max 5)"),
     }),
     fieldsToRemove: [
       "_meta",
@@ -93,6 +50,81 @@ export const SWIGGY_REGISTRY = {
       "pageSize",
       "jsonrpc",
     ],
+  },
+
+  search_menu: {
+    name: "search_menu",
+    description: "Search specific dishes across restaurants or within restaurantIdOfAddedItem.",
+    schema: z.object({
+      query: z.string().describe("Dish name"),
+      addressId: z.string().optional(),
+      restaurantIdOfAddedItem: z.string().optional().describe("Scope to restaurant ID"),
+      vegFilter: z.union([z.literal(0), z.literal(1)]).optional().describe("1 for veg only"),
+      offset: z.number().optional(),
+    }),
+    fieldsToRemove: [
+      "_meta",
+      "content",
+      "jsonrpc",
+      "imageUrl",
+      "totalRatings",
+    ],
+  },
+
+  get_food_cart: {
+    name: "get_food_cart",
+    description: "Get current food delivery cart items and totals.",
+    schema: z.object({
+      addressId: z.string().optional(),
+      restaurantName: z.string().optional(),
+    }),
+    fieldsToRemove: [
+      "_meta",
+      "content",
+      "jsonrpc",
+      "imageUrl",
+      "iconUrl",
+      "markdown",
+      "gpoError",
+      "availablePaymentMethods",
+      "paymentOptions",
+    ],
+  },
+
+  update_food_cart: {
+    name: "update_food_cart",
+    description: "Add/update cart items. Use exact restaurantId, menu_item_id, and variants or variantsV2.",
+    schema: z.object({
+      restaurantId: z.string(),
+      cartItems: z.array(
+        z.object({
+          menu_item_id: z.string(),
+          quantity: z.number(),
+          variants: z.array(z.record(z.string(), z.unknown())).optional(),
+          variantsV2: z.array(z.record(z.string(), z.unknown())).optional(),
+          addons: z.array(z.record(z.string(), z.unknown())).optional(),
+        })
+      ),
+      addressId: z.string().optional(),
+      restaurantName: z.string().optional(),
+      cutleryOptIn: z.boolean().optional(),
+    }),
+    fieldsToRemove: [
+      "_meta",
+      "content",
+      "jsonrpc",
+      "imageUrl",
+      "iconUrl",
+      "availablePaymentMethods",
+      "paymentOptions",
+    ],
+  },
+
+  flush_food_cart: {
+    name: "flush_food_cart",
+    description: "Clear all items from the food cart.",
+    schema: z.object({}),
+    fieldsToRemove: ["_meta", "content", "jsonrpc"],
   },
 } as const;
 
