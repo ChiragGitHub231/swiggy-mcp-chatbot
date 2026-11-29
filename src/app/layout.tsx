@@ -4,6 +4,9 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Swiggy MCP Chatbot",
   description: "AI-Powered Swiggy Food Assistant using Model Context Protocol (MCP)",
+  icons: {
+    icon: "/icon.svg",
+  },
 };
 
 export default function RootLayout({

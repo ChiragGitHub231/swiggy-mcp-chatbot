@@ -25,6 +25,7 @@ An AI-powered conversational food assistant for Swiggy built with **Next.js 16 (
   - **Unified Single-Bubble Cards (`ChatMessage.tsx`)**: Bot text and interactive cards render together inside a single message bubble, with horizontal scrolling for multi-card results.
   - **Restaurant Cards (`RestaurantListCard.tsx`)**: Displays banner images, rating badges, cuisines, delivery time, cost for two, locality, and a one-click **View Menu** action button.
   - **Menu Cards (`RestaurantMenuCard.tsx`)**: Displays restaurant header details and up to 5 categorized menu items at a time (with veg/non-veg indicators, bestseller badges, prices, descriptions, and thumbnails), hiding empty (`0`-item) categories with a clear unavailability message.
+  - **Cart Cards (`FoodCartCard.tsx`)**: Displays live Swiggy cart items, quantities, variant/addon selections, coupon savings, itemized bill breakdown (`To Pay`), empty-cart state, and quick **Refresh Cart** / **Clear Cart** actions.
   - **Smart "Ask again" Control**: Appears on the latest bot response and automatically hides while a new question is being processed.
   - **Rich Markdown (`ChatMessage.tsx`)**: Full GFM markdown support via `react-markdown` and `remark-gfm` with styled tables, badges, headers, and order cards.
 - **Silent Auto Token Refresh**:
@@ -78,7 +79,8 @@ swiggy-mcp-chatbot/
 ├── src/
 │   ├── app/
 │   │   ├── page.tsx                      # Landing page with Swiggy connect button & auto-redirect
-│   │   ├── layout.tsx                    # Root HTML layout with system typography
+│   │   ├── layout.tsx                    # Root HTML layout with metadata & Swiggy favicon
+│   │   ├── icon.svg                      # Swiggy-themed SVG favicon for browser tab
 │   │   ├── globals.css                   # Tailwind CSS styling
 │   │   ├── chat/
 │   │   │   └── page.tsx                  # Protected chat page with dynamic MCP profile resolver
@@ -109,11 +111,12 @@ swiggy-mcp-chatbot/
 │   │   ├── ChatInput.tsx                 # Full-width message input with Enter-to-send
 │   │   ├── RestaurantListCard.tsx        # Horizontally scrollable restaurant cards with View Menu action
 │   │   ├── RestaurantMenuCard.tsx        # Categorized menu card UI (capped at 5 items, hides 0-item lists)
+│   │   ├── FoodCartCard.tsx              # Interactive food cart card with bill summary & quick actions
 │   │   └── OrderStatusCard.tsx           # Swiggy live delivery tracking card
 │   │
 │   └── lib/
 │       ├── ai-agent.ts                   # Agent entry point delegating to planner
-│       ├── types.ts                      # Shared TypeScript interfaces for restaurant & menu cards
+│       ├── types.ts                      # Shared TypeScript interfaces for restaurant, menu & cart cards
 │       ├── planner.ts                    # LangChain Planner orchestrating multi-step MCP execution
 │       ├── registry.ts                   # Declarative Swiggy MCP tool catalog with Zod schemas
 │       ├── executor.ts                   # Direct MCP API caller & data cleaner
@@ -165,16 +168,25 @@ GROQ_MODEL=openai/gpt-oss-120b
 
 ## Available Swiggy MCP Tools
 
-The assistant coordinates calls to the following tools:
+The assistant coordinates calls to the following 7 Swiggy Food MCP endpoints (`POST https://mcp.swiggy.com/food`):
 
 | Tool Name | Parameters | Description |
 |---|---|---|
-| `get_addresses` | *None* | Fetches all saved delivery addresses for the logged-in user and extracts location labels. |
-| `search_restaurants` | `query`, `addressId` | Searches restaurants, dishes, and cuisines near a specific delivery address. |
+| `get_addresses` | `page`, `pageSize` | Fetches saved delivery addresses for the logged-in user and resolves location labels. |
+| `search_restaurants` | `query`, `addressId` | Searches restaurants, dishes, and cuisines near the active delivery address. |
 | `get_restaurant_menu` | `restaurantId`, `addressId`, `page`, `pageSize` | Fetches categorized menu items, prices, veg/non-veg indicators, and ratings for a restaurant. |
-| `get_active_orders` | *None* | Fetches active live orders currently placed by the user. |
-| `track_order` | `orderId` | Returns real-time delivery status, ETA, and delivery partner information. |
-| `get_order_history` | *None* | Retrieves past completed orders with item lists and totals. |
+| `search_menu` | `query`, `addressId`, `restaurantIdOfAddedItem`, `vegFilter`, `offset` | Searches for specific dishes across restaurants or scoped to a single restaurant, returning item and customization IDs. |
+| `get_food_cart` | `addressId`, `restaurantName` | Fetches the current food delivery cart with items, quantities, pricing, and `valid_addons`. |
+| `update_food_cart` | `restaurantId`, `cartItems`, `addressId`, `restaurantName`, `cutleryOptIn` | Adds items to the cart or updates quantities and customizations (`variants` / `variantsV2` / `addons`). |
+| `flush_food_cart` | *None* | Clears all items from the current food delivery cart. |
+
+---
+
+## Learning Purpose & Groq Free Tier (8k Token Limit)
+
+> **Note:** This project is built for **learning and demonstration purposes** (connecting MCP servers to an interactive Next.js chatbot) and uses **Groq's free tier** (`openai/gpt-oss-120b`), which enforces an **8,000 tokens-per-minute (TPM)** rate limit.
+>
+> To stay within this 8k limit, tool schemas are kept concise, responses are compacted (capped to top 5 results), output is capped (`maxTokens: 350`, `<=80`-word comparison summaries), history is trimmed to the last exchange (`slice(-2)`, 250-char assistant cap), and single-step UI card queries short-circuit without a second LLM formatting call. However, if you send many heavy multi-step queries back-to-back within a single 60-second window on Groq's 8k TPM tier, it may briefly hit a `429` rate limit and fall back to the deterministic heuristic handler (`runHeuristicPlan`) until the minute resets.
 
 ---
 

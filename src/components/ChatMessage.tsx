@@ -5,6 +5,7 @@ import type { AgentMessage } from "@/lib/ai-agent";
 import { OrderStatusCard } from "./OrderStatusCard";
 import { RestaurantListCard } from "./RestaurantListCard";
 import { RestaurantMenuCard } from "./RestaurantMenuCard";
+import { FoodCartCard } from "./FoodCartCard";
 
 export function PersonIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
@@ -206,6 +207,15 @@ export function ChatMessage({
                 {/* Render Restaurant Menu UI if present */}
                 {message.menuData && (
                   <RestaurantMenuCard menu={message.menuData} />
+                )}
+
+                {/* Render Food Cart UI if present */}
+                {message.cartData && (
+                  <FoodCartCard
+                    cart={message.cartData}
+                    onAction={(query) => onSelectAction?.(query)}
+                    disabled={isLoading}
+                  />
                 )}
               </>
             )}

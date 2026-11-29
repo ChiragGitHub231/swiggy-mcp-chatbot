@@ -43,13 +43,18 @@ export function cleanQuery(rawQuery: string): string {
       ""
     )
     .replace(
-      /^(i\s+(want|would\s+like|need|feel\s+like)\s+(to\s+)?(order|eat|have|get|find|try)\s+(some|a|an)?\s*|please\s+|can\s+you\s+(find|show|suggest|recommend|get|order)\s+(me\s+)?)/i,
+      /^(i\s+(want|would\s+like|need|feel\s+like)\s+(to\s+)?(order|eat|have|get|find|try)\s+(some|a|an)?\s*|i\s+am\s+hungry,?\s*|please\s+|can\s+you\s+(find|show|suggest|recommend|get|order)\s+(me\s+)?)/i,
       ""
     )
     .replace(
-      /^(find|search|suggest|recommend|show|order|get)\s+(me\s+)?(some\s+)?(good\s+)?(restaurant|restaurants|places?|food|dishes?)?\s*(for|of|near|serving)?\s+/i,
+      /^(place\s+(an\s+)?order\s+(of|for)\s+|(find|search|suggest|recommend|show|order|get)\s+(me\s+)?(some\s+)?(good\s+)?)/i,
       ""
     )
+    .replace(
+      /^(restaurants?|places?|food|dishes?)\s+(for|of|near|serving)\s+/i,
+      ""
+    )
+    .replace(/\s+(restaurants?|places?)(\s+near\s+me|\s+nearby)?$/i, "")
     .replace(/\s+(near\s+me|nearby|please)$/i, "")
     .trim();
 
@@ -311,6 +316,149 @@ export function compactToolData(toolName: SwiggyToolName, rawData: any, query?: 
     };
   }
 
+  if (toolName === "search_menu") {
+    const payload = rawData.data || rawData;
+    const rawItems = Array.isArray(payload.items) ? payload.items : [];
+    const compactItems = rawItems.slice(0, 5).map((it: any) => ({
+      menu_item_id: it.menu_item_id || it.id,
+      name: it.name,
+      price: it.price,
+      isVeg: it.isVeg,
+      rating: it.rating,
+      restaurant_id: it.restaurant_id || it.restaurantId,
+      restaurant_name: it.restaurant_name || it.restaurantName,
+      ...(it.inStock !== undefined ? { inStock: it.inStock } : {}),
+      ...(it.hasVariants ? { hasVariants: true } : {}),
+      ...(it.hasAddons ? { hasAddons: true } : {}),
+      ...(it.priceModel ? { priceModel: it.priceModel } : {}),
+      ...(Array.isArray(it.variations) && it.variations.length > 0
+        ? {
+            variations: it.variations.slice(0, 6).map((v: any) => ({
+              id: v.id,
+              name: v.name,
+              price: v.price,
+              ...(v.groupId ? { groupId: v.groupId } : {}),
+            })),
+          }
+        : {}),
+      ...(Array.isArray(it.variantsV2) && it.variantsV2.length > 0
+        ? {
+            variantsV2: it.variantsV2.slice(0, 3).map((g: any) => ({
+              groupId: g.groupId,
+              name: g.name,
+              variations: Array.isArray(g.variations)
+                ? g.variations.slice(0, 5).map((v: any) => ({
+                    id: v.id,
+                    name: v.name,
+                    price: v.price,
+                    ...(v.dependsOn ? { dependsOn: v.dependsOn } : {}),
+                  }))
+                : [],
+            })),
+          }
+        : {}),
+      ...(Array.isArray(it.addons) && it.addons.length > 0
+        ? {
+            addons: it.addons.slice(0, 3).map((g: any) => ({
+              groupId: g.groupId,
+              groupName: g.groupName,
+              minAddons: g.minAddons,
+              maxAddons: g.maxAddons,
+              choices: Array.isArray(g.choices)
+                ? g.choices.slice(0, 5).map((c: any) => ({
+                    id: c.id,
+                    name: c.name,
+                    price: c.price,
+                  }))
+                : [],
+            })),
+          }
+        : {}),
+    }));
+
+    return {
+      query: payload.query,
+      ...(payload.restaurantIdOfAddedItem
+        ? { restaurantIdOfAddedItem: payload.restaurantIdOfAddedItem }
+        : {}),
+      totalItems: payload.totalItems,
+      hasMore: Boolean(payload.hasMore),
+      ...(payload.nextOffset !== undefined ? { nextOffset: payload.nextOffset } : {}),
+      items: compactItems,
+    };
+  }
+
+  if (toolName === "get_food_cart" || toolName === "update_food_cart") {
+    const outer = rawData.data || rawData;
+    const cart = outer.data || outer;
+    const items = Array.isArray(cart.items)
+      ? cart.items.slice(0, 10).map((it: any) => ({
+          menu_item_id: it.menu_item_id,
+          name: it.name,
+          quantity: it.quantity,
+          is_veg: it.is_veg,
+          final_price: it.final_price ?? it.total ?? it.subtotal,
+          ...(it.in_stock !== undefined ? { in_stock: it.in_stock } : {}),
+          ...(Array.isArray(it.variants) && it.variants.length > 0
+            ? { variants: it.variants }
+            : {}),
+          ...(Array.isArray(it.addons) && it.addons.length > 0
+            ? { addons: it.addons }
+            : {}),
+          ...(Array.isArray(it.valid_addons) && it.valid_addons.length > 0
+            ? {
+                valid_addons: it.valid_addons.slice(0, 3).map((g: any) => ({
+                  groupId: g.groupId || g.group_id,
+                  name: g.name,
+                  minAddons: g.minAddons,
+                  maxAddons: g.maxAddons,
+                  choices: (g.choices || g.addons || []).slice(0, 5).map((c: any) => ({
+                    id: c.id || c.variation_id || c.variationId,
+                    name: c.name,
+                    price: c.price,
+                  })),
+                })),
+              }
+            : {}),
+        }))
+      : [];
+
+    const offers =
+      cart.offers && Number(cart.offers.coupon_discount) > 0
+        ? {
+            coupon_applied: cart.offers.coupon_applied,
+            coupon_discount: cart.offers.coupon_discount,
+            ...(cart.offers.free_delivery_applied ? { free_delivery_applied: true } : {}),
+          }
+        : undefined;
+
+    return {
+      ...(cart.cart_id ? { cart_id: cart.cart_id } : {}),
+      ...(outer.addressId ? { addressId: outer.addressId } : {}),
+      restaurant: cart.restaurant
+        ? {
+            id: cart.restaurant.id,
+            name: cart.restaurant.name,
+            ...(cart.restaurant.area ? { area: cart.restaurant.area } : {}),
+          }
+        : null,
+      items,
+      item_count: cart.item_count ?? items.length,
+      ...(cart.pricing ? { pricing: cart.pricing } : {}),
+      ...(offers ? { offers } : {}),
+      ...(cart.modifier_issue ? { modifier_issue: cart.modifier_issue } : {}),
+      ...(outer.statusMessage ? { statusMessage: outer.statusMessage } : {}),
+    };
+  }
+
+  if (toolName === "flush_food_cart") {
+    const payload = rawData.data || rawData;
+    return {
+      success: payload.success ?? true,
+      message: payload.message || payload.statusMessage || "Food cart cleared.",
+    };
+  }
+
   return rawData;
 }
 
@@ -381,15 +529,23 @@ export async function executeSwiggyApi(
       if (effectiveParams.pageSize === undefined) effectiveParams.pageSize = 5;
     }
 
-    if (toolName === "search_restaurants") {
+    if (toolName === "search_restaurants" || toolName === "search_menu") {
       if (typeof effectiveParams.query === "string") {
         effectiveParams.query = cleanQuery(effectiveParams.query);
       }
-      if (!effectiveParams.addressId && accessToken) {
-        const match = findBestMatchingAddress(String(effectiveParams.query || ""), accessToken, userLocation);
-        if (match?.addressId) {
-          effectiveParams.addressId = match.addressId;
-        }
+    }
+
+    if (
+      (toolName === "search_restaurants" ||
+        toolName === "search_menu" ||
+        toolName === "get_food_cart" ||
+        toolName === "update_food_cart") &&
+      !effectiveParams.addressId &&
+      accessToken
+    ) {
+      const match = findBestMatchingAddress(String(effectiveParams.query || ""), accessToken, userLocation);
+      if (match?.addressId) {
+        effectiveParams.addressId = match.addressId;
       }
     }
 
