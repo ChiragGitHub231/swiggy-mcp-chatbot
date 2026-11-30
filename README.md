@@ -24,7 +24,7 @@ Authenticated chat workspace showing a personalized greeting, cycling prompt sug
 ### Conversation Demo (Video)
 End-to-end walkthrough of searching restaurants, viewing categorized menus, and managing the Swiggy food cart in real time.
 
-<video src="./docs/videos/ChatbotConversation-compressed.mp4" width="959" controls playsinline></video>
+https://github.com/user-attachments/assets/c28cd7a1-f6b2-43f8-8da9-520e7fec8726
 
 ---
 
