@@ -9,22 +9,24 @@ An AI-powered conversational food assistant for Swiggy built with **Next.js 16 (
 ### Home Page
 Landing screen featuring the **Connect with Swiggy** OAuth button and optional phone number prefill.
 
-<img width="959" height="503" alt="Home" src="https://github.com/user-attachments/assets/665685c5-ddb4-48a2-9534-24e4392e8fc" />
+<img width="959" height="503" alt="Home" src="./docs/screenshots/Home.png" />
 
 ### Swiggy OAuth Login Page
 Centered popup dialog where users sign in and authorize access through Swiggy's OAuth 2.1 PKCE flow.
 
-<img width="959" height="503" alt="Login" src="https://github.com/user-attachments/assets/8ae66a4d-404f-4b1b-8325-1fb0ce73df7c" />
+<img width="959" height="503" alt="Login" src="./docs/screenshots/Login.png" />
 
 ### Chatbot Page
 Authenticated chat workspace showing a personalized greeting, cycling prompt suggestions, and the message input bar.
 
-<img width="959" height="503" alt="ChatSection" src="https://github.com/user-attachments/assets/63c7fc5a-fd45-4377-acd5-a64fd895f5dd" />
+<img width="959" height="503" alt="ChatSection" src="./docs/screenshots/ChatSection.png" />
 
 ### Conversation Demo (Video)
 End-to-end walkthrough of searching restaurants, viewing categorized menus, and managing the Swiggy food cart in real time.
 
-https://github.com/user-attachments/assets/7b624409-43ab-49ff-ab67-0df375218fa5
+<video src="./docs/videos/ChatbotConversation-compressed.mp4" controls width="959"></video>
+
+[Watch / Download Demo Video (MP4)](./docs/videos/ChatbotConversation-compressed.mp4)
 
 ---
 
@@ -93,6 +95,13 @@ sequenceDiagram
 
 ```text
 swiggy-mcp-chatbot/
+├── docs/
+│   ├── screenshots/
+│   │   ├── Home.png                        # Home landing page screenshot
+│   │   ├── Login.png                       # Swiggy OAuth login popup screenshot
+│   │   └── ChatSection.png                 # Authenticated chatbot UI screenshot
+│   └── videos/
+│       └── ChatbotConversation-compressed.mp4 # End-to-end conversation demo video
 ├── src/
 │   ├── app/
 │   │   ├── page.tsx                        # Landing page with Swiggy connect button
