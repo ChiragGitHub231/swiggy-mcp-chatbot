@@ -1,53 +1,54 @@
 # Swiggy MCP Chatbot
 
-An AI-powered conversational food assistant for Swiggy built with **Next.js 16 (App Router)**, **Model Context Protocol (MCP)**, **LangChain & Groq**, and secure **OAuth 2.1 with PKCE**.
+An AI-powered conversational food assistant for Swiggy built with **Next.js 16 (App Router)**, **Model Context Protocol (MCP)**, **LangChain & Groq**, and **OAuth 2.1 (PKCE)**.
 
 ---
 
-## Screenshots
+## Demo & Screenshots
 
-# Home Page
-<img width="959" height="503" alt="Home" src="https://github.com/user-attachments/assets/665685c5-ddb4-48a2-9534-24e44392e8fc" />
+### Home Page
+Landing screen featuring the **Connect with Swiggy** OAuth button and optional phone number prefill.
 
-# Swiggy OAuth Login Page
-<img width="959" height="503" alt="Login" src="https://github.com/user-attachments/assets/8ae66a4d-047f-4b1b-8325-1fb0ce73df7c" />
+<img width="959" height="503" alt="Home" src="https://github.com/user-attachments/assets/665685c5-ddb4-48a2-9534-24e4392e8fc" />
 
-# Chatbot Page
+### Swiggy OAuth Login Page
+Centered popup dialog where users sign in and authorize access through Swiggy's OAuth 2.1 PKCE flow.
+
+<img width="959" height="503" alt="Login" src="https://github.com/user-attachments/assets/8ae66a4d-404f-4b1b-8325-1fb0ce73df7c" />
+
+### Chatbot Page
+Authenticated chat workspace showing a personalized greeting, cycling prompt suggestions, and the message input bar.
+
 <img width="959" height="503" alt="ChatSection" src="https://github.com/user-attachments/assets/63c7fc5a-fd45-4377-acd5-a64fd895f5dd" />
 
-# Conversation with Chatbot
+### Conversation Demo (Video)
+End-to-end walkthrough of searching restaurants, viewing categorized menus, and managing the Swiggy food cart in real time.
+
 https://github.com/user-attachments/assets/7b624409-43ab-49ff-ab67-0df375218fa5
 
 ---
 
 ## Features
 
-- **Autonomous Agent Architecture (Planner ➔ Executor ➔ Formatter)**:
-  - **Planner (`planner.ts`)**: Uses ChatGroq (`@langchain/groq`) to analyze user intent, reason over context, and plan tool calls with Zod schema validation.
-  - **Smart Address Cache & Semantic Matching (`address-cache.ts`)**: Caches user addresses in-session and semantically matches location labels (e.g., "Home", "Work", "Office", or defaults) to avoid redundant MCP queries.
-  - **Executor (`executor.ts`)**: Securely executes Swiggy MCP JSON-RPC 2.0 endpoints using the user's OAuth access token, cleans conversational query prefixes, strips `(Ad)` tags, ranks/filters restaurants by query relevance, and caps menu responses to at most 5 items at a time.
-  - **Formatter (`formatter.ts`)**: LLM-driven response formatter that converts raw tool outputs into concise, query-aware Markdown with ratings, delivery times, and fallback handling for unavailable menu items.
-- **OAuth 2.1 with PKCE**: Secure authentication flow with Swiggy MCP authorization servers using cryptographically generated `code_verifier`, SHA-256 `code_challenge`, and CSRF `state`.
-- **Seamless Popup Dialog**: Authentication opens in a centered popup window (`window.open`), keeping user context intact on the main screen, then auto-closes and redirects to `/chat` upon completion.
-- **Dynamic User Profile & Contact Resolution**:
-  - Automatically queries Swiggy's MCP server (`get_addresses`) upon login.
-  - Extracts the verified account name and masked contact number (e.g., `+91 •••• ••0900`).
-  - Supports optional pre-login phone binding passed as `login_hint` to Swiggy.
-- **Modern Responsive Chat Interface**:
-  - **Interactive Empty State (`ChatEmptyState.tsx`)**: Dynamic greeting with the user's name and cycling question suggestions that smoothly fade every 2.4 seconds.
-  - **Minimalist Typing Indicator**: Clean, border-less bubble with bouncing orange loading dots.
-  - **Progressive Blur & Under-Scroll Gradient**: Sleek frosted backdrop blur over chats scrolling under the floating input.
-  - **Floating Scroll-To-Bottom Button**: Appears when scrolled up, allowing quick navigation to the latest messages.
-  - **Unified Single-Bubble Cards (`ChatMessage.tsx`)**: Bot text and interactive cards render together inside a single message bubble, with horizontal scrolling for multi-card results.
-  - **Restaurant Cards (`RestaurantListCard.tsx`)**: Displays banner images, rating badges, cuisines, delivery time, cost for two, locality, and a one-click **View Menu** action button.
-  - **Menu Cards (`RestaurantMenuCard.tsx`)**: Displays restaurant header details and up to 5 categorized menu items at a time (with veg/non-veg indicators, bestseller badges, prices, descriptions, and thumbnails), hiding empty (`0`-item) categories with a clear unavailability message.
-  - **Cart Cards (`FoodCartCard.tsx`)**: Displays live Swiggy cart items, quantities, variant/addon selections, coupon savings, itemized bill breakdown (`To Pay`), empty-cart state, and quick **Refresh Cart** / **Clear Cart** actions.
-  - **Smart "Ask again" Control**: Appears on the latest bot response and automatically hides while a new question is being processed.
-  - **Rich Markdown (`ChatMessage.tsx`)**: Full GFM markdown support via `react-markdown` and `remark-gfm` with styled tables, badges, headers, and order cards.
-- **Silent Auto Token Refresh**:
-  - Automatically detects expired access tokens and refreshes them using the `refresh_token`.
-  - Automatically purges cookies and redirects to login if the refresh token expires or is revoked.
-- **Next.js 16.4.6**: Upgraded to the secure release with Turbopack and experimental security agent upgrades.
+### AI Agent & MCP Integration
+- **Planner → Executor → Formatter Pipeline**: Uses LangChain and Groq to understand user intent, run Swiggy MCP tools with Zod-validated schemas, and format results into clean Markdown.
+- **Smart Address Caching**: Caches saved addresses in-session and matches labels like `"Home"` or `"Work"` to avoid redundant lookups.
+- **Relevant & Compact Results**: Cleans query prefixes, strips `(Ad)` tags, ranks restaurants by relevance, and caps menu responses to 5 items at a time.
+
+### Authentication & Security
+- **OAuth 2.1 with PKCE**: Secures login with `code_verifier`, SHA-256 `code_challenge`, and CSRF `state` validation.
+- **Seamless Popup Flow**: Opens Swiggy login in a centered popup window, then auto-closes and redirects to `/chat` once authenticated.
+- **Dynamic Profile Resolution**: Fetches the user's verified name and masked contact number upon login, with optional `login_hint` phone prefill.
+- **Silent Token Refresh**: Automatically refreshes expired access tokens and clears cookies if the refresh token expires or is revoked.
+
+### Interactive Chat UI
+- **Personalized Empty State**: Displays the user's name alongside cycling question suggestions.
+- **Rich Markdown & Cards**: Renders GFM Markdown and interactive cards inside unified message bubbles with horizontal scrolling.
+- **Restaurant, Menu & Cart Cards**:
+  - **Restaurants**: Banner images, ratings, cuisines, delivery time, cost for two, and a **View Menu** action.
+  - **Menus**: Up to 5 categorized items with veg/non-veg indicators, bestseller badges, prices, and descriptions.
+  - **Cart**: Live items, variant/addon selections, coupon savings, itemized bill (`To Pay`), and **Refresh Cart** / **Clear Cart** actions.
+- **Smooth Chat Controls**: Includes a minimalist typing indicator, frosted under-scroll input blur, a floating scroll-to-bottom button, and an **Ask again** control on the latest reply.
 
 ---
 
@@ -94,115 +95,95 @@ sequenceDiagram
 swiggy-mcp-chatbot/
 ├── src/
 │   ├── app/
-│   │   ├── page.tsx                      # Landing page with Swiggy connect button & auto-redirect
-│   │   ├── layout.tsx                    # Root HTML layout with metadata & Swiggy favicon
-│   │   ├── icon.svg                      # Swiggy-themed SVG favicon for browser tab
-│   │   ├── globals.css                   # Tailwind CSS styling
+│   │   ├── page.tsx                        # Landing page with Swiggy connect button
+│   │   ├── layout.tsx                      # Root HTML layout, metadata & favicon
+│   │   ├── icon.svg                        # Swiggy-themed SVG favicon
+│   │   ├── globals.css                     # Tailwind CSS global styles
 │   │   ├── chat/
-│   │   │   └── page.tsx                  # Protected chat page with dynamic MCP profile resolver
-│   │   ├── auth/
-│   │   │   └── callback/
-│   │   │       ├── page.tsx              # Callback status UI for popup dialog
-│   │   │       └── CallbackClientHandler.tsx # Notifies parent window via postMessage & closes popup
+│   │   │   └── page.tsx                    # Protected chat page with profile resolver
+│   │   ├── auth/callback/
+│   │   │   ├── page.tsx                    # OAuth popup callback status UI
+│   │   │   └── CallbackClientHandler.tsx   # Notifies parent window & closes popup
 │   │   ├── callback/
-│   │   │   └── route.ts                  # Route alias forwarding to /api/auth/callback
+│   │   │   └── route.ts                    # Alias forwarding to /api/auth/callback
 │   │   └── api/
 │   │       ├── auth/
-│   │       │   ├── login/
-│   │       │   │   └── route.ts          # Initiates PKCE flow & sets temp cookies
-│   │       │   ├── callback/
-│   │       │   │   └── route.ts          # Exchanges code for tokens, resolves profile, sets session
-│   │       │   ├── logout/
-│   │       │   │   └── route.ts          # Clears session cookies & redirects to home
-│   │       │   └── profile/
-│   │       │       └── route.ts          # Profile endpoint to fetch/update session user data
-│   │       └── chat/
-│   │           └── route.ts              # Chat API endpoint orchestrating LLM & Swiggy MCP tools
-│   │
+│   │       │   ├── login/route.ts          # Initiates PKCE flow & temp cookies
+│   │       │   ├── callback/route.ts       # Exchanges code for tokens & sets session
+│   │       │   ├── logout/route.ts         # Clears session cookies & redirects home
+│   │       │   └── profile/route.ts        # Fetches/updates session user profile
+│   │       └── chat/route.ts               # Orchestrates LLM planner & Swiggy MCP
 │   ├── components/
-│   │   ├── LoginButton.tsx               # Centered popup sign-in button with optional phone prefill
-│   │   ├── ChatWindow.tsx                # Main full-width chat UI with floating controls & loading dots
-│   │   ├── ChatEmptyState.tsx            # Animated greeting & cycling question suggestions
-│   │   ├── ChatMessage.tsx               # Unified message bubble (Markdown + embedded cards) & actions
-│   │   ├── ChatInput.tsx                 # Full-width message input with Enter-to-send
-│   │   ├── RestaurantListCard.tsx        # Horizontally scrollable restaurant cards with View Menu action
-│   │   ├── RestaurantMenuCard.tsx        # Categorized menu card UI (capped at 5 items, hides 0-item lists)
-│   │   ├── FoodCartCard.tsx              # Interactive food cart card with bill summary & quick actions
-│   │   └── OrderStatusCard.tsx           # Swiggy live delivery tracking card
-│   │
+│   │   ├── LoginButton.tsx                 # Popup OAuth sign-in button with phone prefill
+│   │   ├── ChatWindow.tsx                  # Main chat container & scroll controls
+│   │   ├── ChatEmptyState.tsx              # Greeting & cycling prompt suggestions
+│   │   ├── ChatMessage.tsx                 # Unified Markdown + card message bubble
+│   │   ├── ChatInput.tsx                   # Message input with Enter-to-send
+│   │   ├── RestaurantListCard.tsx          # Scrollable restaurant cards
+│   │   ├── RestaurantMenuCard.tsx          # Categorized menu card (max 5 items)
+│   │   ├── FoodCartCard.tsx                # Live cart card with bill & quick actions
+│   │   └── OrderStatusCard.tsx             # Live delivery tracking card
 │   └── lib/
-│       ├── ai-agent.ts                   # Agent entry point delegating to planner
-│       ├── types.ts                      # Shared TypeScript interfaces for restaurant, menu & cart cards
-│       ├── planner.ts                    # LangChain Planner orchestrating multi-step MCP execution
-│       ├── registry.ts                   # Declarative Swiggy MCP tool catalog with Zod schemas
-│       ├── executor.ts                   # Direct MCP API caller & data cleaner
-│       ├── formatter.ts                  # LLM response formatter transforming data into Markdown
-│       ├── address-cache.ts              # In-session address caching & semantic location matching
-│       ├── oauth.ts                      # OAuth 2.1 PKCE generator, authorize URL builder & token exchange
-│       ├── auth.ts                       # Session cookies, JWT parser, phone sanitizer & profile resolver
-│       ├── token-manager.ts              # Token expiration check, auto-refresh & logout management
-│       └── swiggy-mcp.ts                 # Legacy Swiggy MCP client types & interfaces
-│
-├── .env.example                          # Environment variable template
-├── next.config.ts                        # Next.js 16 configuration with Turbopack & agentUpgrade
-├── package.json                          # Dependencies & build scripts (Next.js 16.4.6, LangChain, Groq)
-├── tsconfig.json                         # TypeScript configuration with @/* path alias
-└── README.md                             # Documentation
-```
-
----
-
-## Environment Configuration
-
-Create a `.env` or `.env.local` file from `.env.example`:
-
-```bash
-cp .env.example .env.local
-```
-
-Populate the required environment variables:
-
-```env
-# Swiggy OAuth 2.1 Credentials
-SWIGGY_CLIENT_ID=your_client_id
-SWIGGY_CLIENT_SECRET=your_client_secret_if_required
-SWIGGY_REDIRECT_URI=http://localhost:3000/api/auth/callback
-
-# Swiggy MCP Server URL
-SWIGGY_MCP_SERVER_URL=https://mcp.swiggy.com/food
-
-# OAuth Endpoints (Default values shown)
-SWIGGY_AUTH_URL=https://mcp.swiggy.com/auth/authorize
-SWIGGY_TOKEN_URL=https://mcp.swiggy.com/auth/token
-
-# Groq LLM Configuration (Planner & Formatter)
-GROQ_API_KEY=your_groq_api_key
-GROQ_MODEL=openai/gpt-oss-120b
+│       ├── ai-agent.ts                     # Agent entry point delegating to planner
+│       ├── planner.ts                      # LangChain multi-step MCP planner
+│       ├── registry.ts                     # Swiggy MCP tool catalog & Zod schemas
+│       ├── executor.ts                     # MCP JSON-RPC caller & response cleaner
+│       ├── formatter.ts                    # LLM Markdown response formatter
+│       ├── address-cache.ts                # In-session address cache & label matcher
+│       ├── oauth.ts                        # OAuth 2.1 PKCE & token exchange helpers
+│       ├── auth.ts                         # Session cookies, JWT & profile resolver
+│       ├── token-manager.ts                # Token expiry check, refresh & logout
+│       ├── swiggy-mcp.ts                   # Legacy Swiggy MCP client types
+│       └── types.ts                        # Shared restaurant, menu & cart interfaces
+├── .env.example                            # Environment variable template
+├── eslint.config.mjs                       # ESLint configuration
+├── next.config.ts                          # Next.js 16 & Turbopack configuration
+├── package.json                            # Dependencies & npm scripts
+├── tsconfig.json                           # TypeScript config with @/* alias
+└── README.md                               # Project documentation
 ```
 
 ---
 
 ## Available Swiggy MCP Tools
 
-The assistant coordinates calls to the following 7 Swiggy Food MCP endpoints (`POST https://mcp.swiggy.com/food`):
+The assistant coordinates calls to 7 Swiggy Food MCP endpoints (`POST https://mcp.swiggy.com/food`):
 
 | Tool Name | Parameters | Description |
 |---|---|---|
-| `get_addresses` | `page`, `pageSize` | Fetches saved delivery addresses for the logged-in user and resolves location labels. |
-| `search_restaurants` | `query`, `addressId` | Searches restaurants, dishes, and cuisines near the active delivery address. |
-| `get_restaurant_menu` | `restaurantId`, `addressId`, `page`, `pageSize` | Fetches categorized menu items, prices, veg/non-veg indicators, and ratings for a restaurant. |
-| `search_menu` | `query`, `addressId`, `restaurantIdOfAddedItem`, `vegFilter`, `offset` | Searches for specific dishes across restaurants or scoped to a single restaurant, returning item and customization IDs. |
-| `get_food_cart` | `addressId`, `restaurantName` | Fetches the current food delivery cart with items, quantities, pricing, and `valid_addons`. |
-| `update_food_cart` | `restaurantId`, `cartItems`, `addressId`, `restaurantName`, `cutleryOptIn` | Adds items to the cart or updates quantities and customizations (`variants` / `variantsV2` / `addons`). |
+| `get_addresses` | `page`, `pageSize` | Fetches saved delivery addresses and resolves location labels. |
+| `search_restaurants` | `query`, `addressId` | Searches restaurants, dishes, and cuisines near the active address. |
+| `get_restaurant_menu` | `restaurantId`, `addressId`, `page`, `pageSize` | Fetches categorized menu items, prices, veg/non-veg tags, and ratings. |
+| `search_menu` | `query`, `addressId`, `restaurantIdOfAddedItem`, `vegFilter`, `offset` | Searches dishes across restaurants or within a single restaurant. |
+| `get_food_cart` | `addressId`, `restaurantName` | Fetches the current cart with items, quantities, pricing, and `valid_addons`. |
+| `update_food_cart` | `restaurantId`, `cartItems`, `addressId`, `restaurantName`, `cutleryOptIn` | Adds items or updates quantities and customizations (`variants`, `addons`). |
 | `flush_food_cart` | *None* | Clears all items from the current food delivery cart. |
 
 ---
 
-## Learning Purpose & Groq Free Tier (8k Token Limit)
+## Environment Configuration
 
-> **Note:** This project is built for **learning and demonstration purposes** (connecting MCP servers to an interactive Next.js chatbot) and uses **Groq's free tier** (`openai/gpt-oss-120b`), which enforces an **8,000 tokens-per-minute (TPM)** rate limit.
->
-> To stay within this 8k limit, tool schemas are kept concise, responses are compacted (capped to top 5 results), output is capped (`maxTokens: 350`, `<=80`-word comparison summaries), history is trimmed to the last exchange (`slice(-2)`, 250-char assistant cap), and single-step UI card queries short-circuit without a second LLM formatting call. However, if you send many heavy multi-step queries back-to-back within a single 60-second window on Groq's 8k TPM tier, it may briefly hit a `429` rate limit and fall back to the deterministic heuristic handler (`runHeuristicPlan`) until the minute resets.
+Copy `.env.example` to `.env.local` and fill in your credentials:
+
+```bash
+cp .env.example .env.local
+```
+
+```env
+# Swiggy OAuth 2.1 Credentials (Required)
+SWIGGY_CLIENT_ID=your_client_id
+SWIGGY_CLIENT_SECRET=your_client_secret_if_required
+SWIGGY_REDIRECT_URI=http://localhost:3000/api/auth/callback
+
+# Swiggy MCP & OAuth Endpoints (Defaults)
+SWIGGY_MCP_SERVER_URL=https://mcp.swiggy.com/food
+SWIGGY_AUTH_URL=https://mcp.swiggy.com/auth/authorize
+SWIGGY_TOKEN_URL=https://mcp.swiggy.com/auth/token
+
+# Groq LLM Configuration (Required)
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=openai/gpt-oss-120b
+```
 
 ---
 
@@ -213,16 +194,31 @@ The assistant coordinates calls to the following 7 Swiggy Food MCP endpoints (`P
    npm install
    ```
 
-2. **Verify type check & lint**:
+2. **Configure environment variables**:
+   Set up `.env.local` using the [Environment Configuration](#environment-configuration) section above.
+
+3. **Run lint and type checks**:
    ```bash
    npm run lint
    npx tsc --noEmit
    ```
 
-3. **Run development server**:
+4. **Start the development server**:
    ```bash
    npm run dev
    ```
 
-4. **Open in browser**:
-   Navigate to [http://localhost:3000](http://localhost:3000).
+5. **Open in browser**:
+   Visit [http://localhost:3000](http://localhost:3000).
+
+---
+
+## Learning Purpose & Groq Free Tier (8k TPM Limit)
+
+> **Note:** Built for **learning and demonstration**, this app uses **Groq's free tier** (`openai/gpt-oss-120b`), which enforces an **8,000 tokens-per-minute (TPM)** rate limit.
+
+To stay within this limit:
+- Tool schemas are kept concise and results are capped to the top 5 items.
+- Outputs are bounded (`maxTokens: 350`, `<=80`-word comparison summaries) and history is trimmed to the last exchange (`slice(-2)`).
+- Single-step UI card queries skip the second LLM formatting call.
+- Heavy back-to-back queries within 60 seconds may briefly hit a `429` rate limit and fall back to the deterministic handler (`runHeuristicPlan`) until the limit resets.
