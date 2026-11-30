@@ -4,6 +4,22 @@ An AI-powered conversational food assistant for Swiggy built with **Next.js 16 (
 
 ---
 
+## Screenshots
+
+# Home Page
+<img width="959" height="503" alt="Home" src="https://github.com/user-attachments/assets/665685c5-ddb4-48a2-9534-24e44392e8fc" />
+
+# Swiggy OAuth Login Page
+<img width="959" height="503" alt="Login" src="https://github.com/user-attachments/assets/8ae66a4d-047f-4b1b-8325-1fb0ce73df7c" />
+
+# Chatbot Page
+<img width="959" height="503" alt="ChatSection" src="https://github.com/user-attachments/assets/63c7fc5a-fd45-4377-acd5-a64fd895f5dd" />
+
+# Conversation with Chatbot
+https://github.com/user-attachments/assets/7b624409-43ab-49ff-ab67-0df375218fa5
+
+---
+
 ## Features
 
 - **Autonomous Agent Architecture (Planner ➔ Executor ➔ Formatter)**:
