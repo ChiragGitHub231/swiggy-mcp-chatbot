@@ -1,6 +1,28 @@
 # Swiggy MCP Chatbot
 
-An AI-powered conversational food assistant for Swiggy built with **Next.js 16 (App Router)**, **Model Context Protocol (MCP)**, **LangChain & Groq**, and **OAuth 2.1 (PKCE)**.
+[![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?logo=typescript)](https://www.typescriptlang.org/)
+[![MCP](https://img.shields.io/badge/Protocol-MCP-orange)](https://modelcontextprotocol.io/)
+[![LangChain](https://img.shields.io/badge/AI-LangChain%20%2B%20Groq-green)](https://js.langchain.com/)
+[![OAuth 2.1](https://img.shields.io/badge/Auth-OAuth%202.1%20PKCE-purple)](https://oauth.net/2.1/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
+An AI-powered **Swiggy food ordering assistant and MCP client** built with **Next.js 16 (App Router)**, **Model Context Protocol (MCP)**, **LangChain & Groq**, and **OAuth 2.1 (PKCE)**. Search restaurants, browse categorized menus, and manage your Swiggy food cart through natural-language chat with live interactive UI cards.
+
+## Table of Contents
+
+- [Demo & Screenshots](#demo--screenshots)
+- [Features](#features)
+- [Tech Stack](#tech-stack)
+- [Example Prompts & Use Cases](#example-prompts--use-cases)
+- [Agent Architecture Flow](#agent-architecture-flow)
+- [Project Structure](#project-structure)
+- [Available Swiggy MCP Tools](#available-swiggy-mcp-tools)
+- [Environment Configuration](#environment-configuration)
+- [Getting Started](#getting-started)
+- [Frequently Asked Questions (FAQ)](#frequently-asked-questions-faq)
+- [Learning Purpose & Groq Free Tier (8k TPM Limit)](#learning-purpose--groq-free-tier-8k-tpm-limit)
+- [License](#license)
 
 ---
 
@@ -9,17 +31,17 @@ An AI-powered conversational food assistant for Swiggy built with **Next.js 16 (
 ### Home Page
 Landing screen featuring the **Connect with Swiggy** OAuth button and optional phone number prefill.
 
-<img width="959" height="503" alt="Home" src="./docs/screenshots/Home.png" />
+<img width="959" height="503" alt="Swiggy MCP Chatbot landing page with Connect with Swiggy OAuth 2.1 login button" src="./docs/screenshots/Home.png" />
 
 ### Swiggy OAuth Login Page
 Centered popup dialog where users sign in and authorize access through Swiggy's OAuth 2.1 PKCE flow.
 
-<img width="959" height="503" alt="Login" src="./docs/screenshots/Login.png" />
+<img width="959" height="503" alt="Swiggy OAuth 2.1 PKCE popup login screen for authorizing the MCP chatbot" src="./docs/screenshots/Login.png" />
 
 ### Chatbot Page
 Authenticated chat workspace showing a personalized greeting, cycling prompt suggestions, and the message input bar.
 
-<img width="959" height="503" alt="ChatSection" src="./docs/screenshots/ChatSection.png" />
+<img width="959" height="503" alt="Swiggy AI food assistant chat workspace with prompt suggestions and message input" src="./docs/screenshots/ChatSection.png" />
 
 ### Conversation Demo (Video)
 End-to-end walkthrough of searching restaurants, viewing categorized menus, and managing the Swiggy food cart in real time.
@@ -49,6 +71,26 @@ https://github.com/user-attachments/assets/c28cd7a1-f6b2-43f8-8da9-520e7fec8726
   - **Menus**: Up to 5 categorized items with veg/non-veg indicators, bestseller badges, prices, and descriptions.
   - **Cart**: Live items, variant/addon selections, coupon savings, itemized bill (`To Pay`), and **Refresh Cart** / **Clear Cart** actions.
 - **Smooth Chat Controls**: Includes a minimalist typing indicator, frosted under-scroll input blur, a floating scroll-to-bottom button, and an **Ask again** control on the latest reply.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| **Framework** | Next.js 16 (App Router, Turbopack), React 19, TypeScript 5 |
+| **AI & Orchestration** | LangChain (`@langchain/core`, `@langchain/groq`), Groq LLM |
+| **Protocol & Validation** | Model Context Protocol (MCP) JSON-RPC, Zod |
+| **Authentication** | OAuth 2.1 with PKCE (`SHA-256`), HTTP-only session cookies |
+| **Styling & Rendering** | Tailwind CSS v4, `react-markdown`, `remark-gfm` |
+
+---
+
+## Example Prompts & Use Cases
+
+- **Restaurant Discovery:** *"Find paneer biryani near Work"* or *"Show top-rated South Indian restaurants near Home"*
+- **Menu & Dish Search:** *"Show the menu for Meghana Foods"* or *"Find veg starters under ₹300"*
+- **Cart Management:** *"Add 2 Chicken Dum Biryani to my cart"*, *"Show my Swiggy cart"*, or *"Clear my cart"*
 
 ---
 
@@ -220,6 +262,19 @@ GROQ_MODEL=openai/gpt-oss-120b
 
 ---
 
+## Frequently Asked Questions (FAQ)
+
+### What is Swiggy MCP Chatbot?
+Swiggy MCP Chatbot is an open-source Next.js web application and Model Context Protocol (MCP) client that connects to Swiggy's Food MCP server (`https://mcp.swiggy.com/food`) so users can search restaurants, browse menus, and manage their food cart using natural language.
+
+### How does Swiggy OAuth 2.1 PKCE authentication work here?
+The app generates a cryptographic `code_verifier`, SHA-256 `code_challenge`, and CSRF `state` token in `/api/auth/login`, opens Swiggy's authorization endpoint in a popup, exchanges the authorization code for tokens in `/api/auth/callback`, and stores session tokens securely with automatic refresh handling.
+
+### Why use a Planner → Executor → Formatter pipeline?
+Separating intent planning (`planner.ts`), Zod-validated MCP JSON-RPC execution (`executor.ts`), and Markdown response formatting (`formatter.ts`) keeps tool calls deterministic, cleans noisy restaurant/menu payloads, and stays within Groq's free-tier token-per-minute limits.
+
+---
+
 ## Learning Purpose & Groq Free Tier (8k TPM Limit)
 
 > **Note:** Built for **learning and demonstration**, this app uses **Groq's free tier** (`openai/gpt-oss-120b`), which enforces an **8,000 tokens-per-minute (TPM)** rate limit.
@@ -229,3 +284,9 @@ To stay within this limit:
 - Outputs are bounded (`maxTokens: 350`, `<=80`-word comparison summaries) and history is trimmed to the last exchange (`slice(-2)`).
 - Single-step UI card queries skip the second LLM formatting call.
 - Heavy back-to-back queries within 60 seconds may briefly hit a `429` rate limit and fall back to the deterministic handler (`runHeuristicPlan`) until the limit resets.
+
+---
+
+## License
+
+This project is licensed under the [MIT License](./LICENSE).

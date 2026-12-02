@@ -1,7 +1,29 @@
 {
   "name": "swiggy-mcp-chatbot",
   "version": "0.1.0",
+  "license": "MIT",
+  "description": "AI-powered Swiggy food ordering assistant and MCP client built with Next.js 16, Model Context Protocol (MCP), LangChain, Groq, and OAuth 2.1 PKCE.",
   "private": true,
+  "keywords": [
+    "swiggy",
+    "mcp",
+    "model-context-protocol",
+    "mcp-client",
+    "nextjs",
+    "langchain",
+    "groq",
+    "oauth2",
+    "pkce",
+    "ai-chatbot",
+    "ai-agent",
+    "typescript",
+    "zod"
+  ],
+  "homepage": "https://github.com/ChiragGitHub231/swiggy-mcp-chatbot#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChiragGitHub231/swiggy-mcp-chatbot.git"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
